@@ -2,6 +2,8 @@
 
 把旧 Android 手机（vivo Y93）当作常亮桌面副屏：主机采集状态生成 `status.js`，经 ADB 推送到手机本地目录，Via 浏览器打开页面轮询展示。
 
+<img src="preview.png" width="360" alt="副屏仪表盘预览">
+
 ## 组件
 
 - `server.py`：采集主机指标并每 5s 生成 `status.js` 推送到手机；本地 `http://127.0.0.1:8090` 调试与事件端点（`POST /api/event`、`POST /api/clear`、`GET /api/scene`）；事件场景状态机与配置热重载；事件触发立即写盘推送
