@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<title>Y93 Dashboard</title>
+<style>
+:root{color-scheme:dark;--bg:#0b0f14;--panel:rgba(255,255,255,.045);--line:rgba(255,255,255,.08);--fg:#e8eef6;--dim:#8a97a8;--accent:#7ad7c4;--warn:#f0b86e;--bad:#ef7676;}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--fg);overflow:hidden;font-family:-apple-system,"Noto Sans SC","PingFang SC","Microsoft YaHei",sans-serif}
+body{display:flex;flex-direction:column;padding:3vh 6vw 15vh;gap:1.8vh;transition:background .5s}
+header{display:flex;align-items:center;justify-content:space-between;color:var(--dim);font-size:3.2vw;letter-spacing:.12em}
+.brand{display:flex;align-items:center;gap:1.6vw}
+.dot{width:1.8vw;height:1.8vw;border-radius:50%;background:var(--accent);box-shadow:0 0 2vw var(--accent);display:inline-block}
+.clock{flex:1;display:flex;flex-direction:column;justify-content:center;align-items:center;min-height:0}
+.timewrap{display:flex;align-items:baseline}
+#time{font-size:22vw;font-weight:300;letter-spacing:-.04em;line-height:.95;font-variant-numeric:tabular-nums}
+#secs{font-size:5.2vw;color:var(--accent);margin-left:1.2vw;font-variant-numeric:tabular-nums}
+#date{font-size:4vw;color:var(--dim);margin-top:1.4vh;letter-spacing:.08em}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:2.2vw;width:100%}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:2.2vw;padding:2.4vw 3vw;display:flex;flex-direction:column;justify-content:center}
+.card h3{margin:0 0 .8vh;font-size:2.8vw;font-weight:500;color:var(--dim);letter-spacing:.1em;display:flex;align-items:center;gap:.6em}
+.alert{color:var(--bad)!important}
+.tag{display:inline-block;font-size:.78em;font-weight:500;letter-spacing:.06em;padding:.05em .5em;border-radius:99px;border:1px solid currentColor;line-height:1.35}
+.tag.peak{color:var(--warn)}
+.tag.off{color:var(--accent)}
+.metric{font-size:7.5vw;font-weight:400;line-height:1.15;font-variant-numeric:tabular-nums}
+.mini{grid-column:1/-1;flex-direction:row;justify-content:space-around;align-items:center;gap:2vw}
+.mini-item{display:flex;flex-direction:column;align-items:flex-start}
+.mini .k{font-size:2.6vw;color:var(--dim);letter-spacing:.08em;margin-bottom:.4vh}
+.mini .metric{font-size:7vw}
+.sessions{grid-column:1/-1;flex-direction:row;align-items:baseline;gap:4vw}
+.sessions h3{margin:0}
+.services{grid-column:1/-1;flex-direction:row;flex-wrap:wrap;justify-content:center;gap:1.6vw;padding:2vw 2.4vw}
+.svc{display:flex;align-items:center;gap:1vw;font-size:2.7vw;color:var(--dim);padding:.8vh 1.8vw;border-radius:99px;background:rgba(255,255,255,.04);border:1px solid var(--line)}
+.svc i{width:1.5vw;height:1.5vw;border-radius:50%;background:var(--dim);display:block}
+.svc.ok i{background:var(--accent)}.svc.ok{color:var(--fg)}
+.svc.bad i{background:var(--bad)}
+body.night{--fg:#aeb9c6;--dim:#667180;--accent:#5d9d93;background:#080b0f}
+body.night #time{opacity:.82}
+body.night .card,body.night .svc{background:rgba(255,255,255,.025)}
+@media (orientation:landscape){
+  body{display:grid;grid-template-columns:1.05fr 1fr;grid-template-rows:auto 1fr;gap:1.6vh 2.4vw;padding:2.4vh 2.8vw 1.8vh}
+  header{grid-column:1/-1;font-size:2vh}
+  .brand{gap:1vw}
+  .dot{width:1.2vh;height:1.2vh;box-shadow:0 0 1.6vh var(--accent)}
+  .clock{grid-column:1;grid-row:2;min-height:0;justify-content:center}
+  #time{font-size:28vh}
+  #secs{font-size:6.6vh;margin-left:1.2vw}
+  #date{font-size:3.8vh;margin-top:1.8vh}
+  .grid{grid-column:2;grid-row:2;grid-template-columns:repeat(3,1fr);gap:1.6vh 1.2vw;align-content:center}
+  .card{padding:2.2vh 1.4vw;border-radius:1.2vw}
+  .card h3{font-size:2.1vh;margin-bottom:.8vh}
+  .metric{font-size:5.8vh}
+  .mini{grid-column:1/-1;padding:2.2vh 1.8vw;gap:2vw}
+  .mini .k{font-size:2.2vh}
+  .mini .metric{font-size:6.4vh}
+  .sessions{grid-column:auto;flex-direction:column;align-items:flex-start;gap:0}
+  .sessions h3{margin:0 0 .8vh}
+  .services{grid-column:1/-1;padding:1.3vh 1vw;gap:.6vw}
+  .svc{font-size:1.75vh;padding:.5vh .8vw;gap:.45vw}
+  .svc i{width:1.05vh;height:1.05vh}
+}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand"><span class="dot" id="linkdot"></span><span id="brandtext">Y93 · 桌面副屏</span></div>
+  <span>minihub</span>
+</header>
+<section class="clock">
+  <div class="timewrap"><span id="time">--:--</span><span id="secs">00</span></div>
+  <div id="date">加载中…</div>
+</section>
+<section class="grid">
+  <div class="card mini">
+    <div class="mini-item"><span class="k">负载</span><span class="metric" id="load">--</span></div>
+    <div class="mini-item"><span class="k">内存</span><span class="metric" id="mem">--</span></div>
+    <div class="mini-item"><span class="k">磁盘</span><span class="metric" id="disk">--</span></div>
+  </div>
+  <div class="card"><h3>DeepSeek 余额 <span class="tag" id="dspeak" style="display:none"></span></h3><div class="metric" id="dsbal">--</div></div>
+  <div class="card"><h3>手机电池</h3><div class="metric" id="batt">--</div></div>
+  <div class="card sessions"><h3>pi 会话</h3><div class="metric" id="pisess">--</div></div>
+  <div class="card services" id="services"></div>
+</section>
+<script>
+function pad(n){return n<10?'0'+n:''+n;}
+function tick(){
+  var d=new Date();
+  document.getElementById('time').textContent=pad(d.getHours())+':'+pad(d.getMinutes());
+  document.getElementById('secs').textContent=pad(d.getSeconds());
+  var wd=['星期日','星期一','星期二','星期三','星期四','星期五','星期六'][d.getDay()];
+  document.getElementById('date').textContent=d.getFullYear()+'年'+(d.getMonth()+1)+'月'+d.getDate()+'日 '+wd;
+  var h=d.getHours();
+  document.body.className=(h>=23||h<7)?'night':'';
+}
+setInterval(tick,250); tick();
+function el(id){return document.getElementById(id);}
+function setLink(ok,text){
+  el('linkdot').style.background=ok?'var(--accent)':'var(--bad)';
+  el('linkdot').style.boxShadow=ok?'0 0 1.6vh var(--accent)':'0 0 1.6vh var(--bad)';
+  if(text) el('brandtext').textContent=text;
+}
+function esc(t){return String(t).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];});}
+function alertIf(id,cond){var e=el(id); if(e) e.classList[cond?'add':'remove']('alert');}
+function render(s){
+  var age=Date.now()/1000-(s.ts||0);
+  if(age>30){setLink(false,'Y93 · 状态已过期');}
+  else{setLink(true,'Y93 · 桌面副屏');}
+  el('load').textContent=s.load[0].toFixed(2);
+  el('mem').textContent=s.mem.pct+'%';
+  el('disk').textContent=s.disk.pct+'%';
+  alertIf('load', s.load[0] > (s.cpu_count||4));
+  alertIf('mem', s.mem.pct >= 85);
+  alertIf('disk', s.disk.pct >= 90);
+  var pk=s.deepseek_peak||{};
+  var pke=el('dspeak');
+  if(pk.label){pke.textContent=pk.label;pke.className='tag '+(pk.is_peak?'peak':'off');pke.style.display='inline-block';}
+  else{pke.style.display='none';}
+  var bal=(s.deepseek||{}).balance||{};
+  if(bal.ok){
+    var sym=bal.currency==='CNY'?'¥':(bal.currency==='USD'?'$':'');
+    el('dsbal').textContent=sym+Number(bal.total||0).toFixed(2);
+  }else{
+    el('dsbal').textContent='--';
+  }
+  alertIf('dsbal', bal.ok && Number(bal.total||0) < 1);
+  el('batt').textContent=s.phone?s.phone.level+'%':'--';
+  alertIf('batt', !!(s.phone && s.phone.level <= 20));
+  var ps=s.pi_sessions||{};
+  el('pisess').textContent=(ps.interactive!=null?ps.interactive:'--');
+  var html='';
+  for(var i=0;i<s.services.length;i++){
+    var sv=s.services[i];
+    html+='<span class="svc '+(sv.ok?'ok':'bad')+'"><i></i>'+esc(sv.name)+'</span>';
+  }
+  el('services').innerHTML=html;
+}
+window.onDashStatus=function(s){ try{render(s);}catch(e){setLink(false,'Y93 · 状态渲染失败');} };
+function pollStatus(){
+  var old=document.getElementById('statusjs');
+  if(old && old.parentNode){old.parentNode.removeChild(old);}
+  var s=document.createElement('script');
+  s.id='statusjs';
+  s.src='status.js?t='+Date.now();
+  s.onerror=function(){setLink(false,'Y93 · 状态文件读取失败');};
+  document.head.appendChild(s);
+}
+pollStatus();
+setInterval(pollStatus,5000);
+</script>
+</body>
+</html>

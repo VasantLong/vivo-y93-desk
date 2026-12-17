@@ -1,0 +1,6 @@
+phone.ip
+phone.device
+status.js
+status.js.tmp
+__pycache__/
+*.pyc
