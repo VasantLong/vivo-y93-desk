@@ -1,0 +1,83 @@
+#!/usr/bin/env python3
+"""向 vivo Y93 副屏服务发送事件通知 / 清空当前场景。"""
+import argparse
+import json
+import os
+import sys
+import urllib.error
+import urllib.request
+
+DEFAULT_PORT = os.environ.get("DASH_PORT", "8090")
+DEFAULT_URL = f"http://127.0.0.1:{DEFAULT_PORT}"
+LEVELS = ("info", "warn", "critical")
+
+
+def base_url():
+    url = os.environ.get("Y93_NOTIFY_URL", "").strip()
+    if url:
+        return url.rstrip("/")
+    return DEFAULT_URL
+
+
+def request_json(path, payload=None, timeout=2.0):
+    url = base_url() + path
+    data = None
+    headers = {}
+    if payload is not None:
+        data = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+        headers["Content-Type"] = "application/json"
+    req = urllib.request.Request(url, data=data, headers=headers, method="POST" if payload is not None else "GET")
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            raw = resp.read()
+            if resp.status >= 400:
+                raise RuntimeError(f"HTTP {resp.status}")
+            return json.loads(raw.decode("utf-8") or "{}")
+    except urllib.error.HTTPError as e:
+        try:
+            body = e.read().decode("utf-8", "replace")
+            detail = json.loads(body).get("error") or body
+        except Exception:
+            detail = str(e)
+        raise RuntimeError(f"HTTP {e.code}: {detail}")
+    except urllib.error.URLError as e:
+        raise RuntimeError(f"服务不可达: {e.reason}")
+    except Exception as e:
+        raise RuntimeError(str(e))
+
+
+def main(argv):
+    parser = argparse.ArgumentParser(prog="y93-notify", add_help=True)
+    parser.add_argument("--level", default="info")
+    parser.add_argument("--ttl", type=float, default=None)
+    parser.add_argument("--clear", action="store_true")
+    parser.add_argument("title", nargs="?")
+    parser.add_argument("body", nargs="?", default="")
+    args = parser.parse_args(argv)
+
+    try:
+        if args.clear:
+            request_json("/api/clear", {})
+            return 0
+        if not args.title or not args.title.strip():
+            print("错误：缺少标题", file=sys.stderr)
+            return 2
+        if args.level not in LEVELS:
+            print("错误：--level 必须是 info、warn 或 critical", file=sys.stderr)
+            return 2
+        payload = {
+            "level": args.level,
+            "title": args.title,
+            "body": args.body or "",
+        }
+        if args.ttl is not None:
+            payload["ttl"] = args.ttl
+        request_json("/api/event", payload)
+        return 0
+    except RuntimeError as e:
+        print(f"y93-notify 失败：{e}", file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

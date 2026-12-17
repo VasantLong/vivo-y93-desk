@@ -39,6 +39,17 @@ header{display:flex;align-items:center;justify-content:space-between;color:var(-
 body.night{--fg:#aeb9c6;--dim:#667180;--accent:#5d9d93;background:#080b0f}
 body.night #time{opacity:.82}
 body.night .card,body.night .svc{background:rgba(255,255,255,.025)}
+.scene{position:fixed;inset:0;z-index:20;display:none;flex-direction:column;justify-content:center;align-items:center;padding:6vh 6vw;text-align:center;overflow:hidden;background:#0b0f14}
+.scene.show{display:flex}
+.scene.info{background:linear-gradient(160deg,#0c1a24,#0b0f14);border-top:1.2vh solid var(--accent)}
+.scene.warn{background:linear-gradient(160deg,#241a0a,#0b0f14);border-top:1.2vh solid var(--warn)}
+.scene.critical{background:linear-gradient(160deg,#2a1010,#0b0f14);border-top:1.2vh solid var(--bad)}
+.scene .level{font-size:3.4vw;letter-spacing:.24em;font-weight:600;margin-bottom:2.2vh}
+.scene.info .level{color:var(--accent)}
+.scene.warn .level{color:var(--warn)}
+.scene.critical .level{color:var(--bad)}
+.scene .title{font-size:8.4vw;font-weight:600;line-height:1.22;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.scene .body{font-size:4.6vw;color:var(--fg);opacity:.86;margin-top:2.4vh;line-height:1.45;max-width:100%;overflow:hidden;display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;word-break:break-word}
 @media (orientation:landscape){
   body{display:grid;grid-template-columns:1.05fr 1fr;grid-template-rows:auto 1fr;gap:1.6vh 2.4vw;padding:2.4vh 2.8vw 1.8vh}
   header{grid-column:1/-1;font-size:2vh}
@@ -60,6 +71,10 @@ body.night .card,body.night .svc{background:rgba(255,255,255,.025)}
   .services{grid-column:1/-1;padding:1.3vh 1vw;gap:.6vw}
   .svc{font-size:1.75vh;padding:.5vh .8vw;gap:.45vw}
   .svc i{width:1.05vh;height:1.05vh}
+  .scene{padding:4vh 6vw}
+  .scene .level{font-size:2.4vh;margin-bottom:2vh}
+  .scene .title{font-size:8vh}
+  .scene .body{font-size:4vh;margin-top:2.4vh;-webkit-line-clamp:3}
 }
 </style>
 </head>
@@ -68,6 +83,11 @@ body.night .card,body.night .svc{background:rgba(255,255,255,.025)}
   <div class="brand"><span class="dot" id="linkdot"></span><span id="brandtext">Y93 · 桌面副屏</span></div>
   <span>minihub</span>
 </header>
+<section class="scene" id="scene" aria-hidden="true">
+  <div class="level" id="sceneLevel">通知</div>
+  <div class="title" id="sceneTitle"></div>
+  <div class="body" id="sceneBody"></div>
+</section>
 <section class="clock">
   <div class="timewrap"><span id="time">--:--</span><span id="secs">00</span></div>
   <div id="date">加载中…</div>
@@ -103,16 +123,53 @@ function setLink(ok,text){
 }
 function esc(t){return String(t).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];});}
 function alertIf(id,cond){var e=el(id); if(e) e.classList[cond?'add':'remove']('alert');}
+var DEFAULT_POLL_MS=2000;
+var pollMs=DEFAULT_POLL_MS;
+var pollTimer=null;
+var previewLevel=(new URLSearchParams(location.search)).get('scene');
+if(previewLevel!=='info' && previewLevel!=='warn' && previewLevel!=='critical') previewLevel=null;
+var currentScene={type:'dashboard'};
+function demoScene(level){
+  var map={
+    info:{title:'信息通知',body:'副屏事件场景预览 · info 级别提示，短暂停留后自动回到仪表盘'},
+    warn:{title:'需要注意',body:'副屏事件场景预览 · warn 级别提示，优先级高于 info'},
+    critical:{title:'严重告警',body:'副屏事件场景预览 · critical 级别告警，抢占显示并持续更久'}
+  };
+  var d=map[level]||map.info;
+  return {type:'notice',level:level,title:d.title,body:d.body,ts:Math.floor(Date.now()/1000),expires_at:Math.floor(Date.now()/1000)+86400};
+}
+function showScene(sc){
+  var box=el('scene');
+  if(!sc || sc.type!=='notice'){box.className='scene';box.setAttribute('aria-hidden','true');return;}
+  box.className='scene show '+(sc.level||'info');
+  box.setAttribute('aria-hidden','false');
+  el('sceneLevel').textContent=({info:'INFO · 提示',warn:'WARN · 注意',critical:'CRITICAL · 告警'})[sc.level]||'通知';
+  el('sceneTitle').textContent=sc.title||'';
+  el('sceneBody').textContent=sc.body||'';
+}
+function numCfg(v,d){return (typeof v==='number' && isFinite(v))?v:d;}
+function syncPoll(ms){
+  if(!(ms>0)) return;
+  if(ms!==pollMs || !pollTimer){pollMs=ms; schedulePoll();}
+}
+function schedulePoll(){
+  if(pollTimer) clearTimeout(pollTimer);
+  pollTimer=setTimeout(function(){pollStatus(); schedulePoll();},pollMs);
+}
 function render(s){
   var age=Date.now()/1000-(s.ts||0);
   if(age>30){setLink(false,'Y93 · 状态已过期');}
   else{setLink(true,'Y93 · 桌面副屏');}
+  var cfg=s.config||{};
+  var th=cfg.thresholds||{};
+  var memPct=numCfg(th.mem_pct,85), diskPct=numCfg(th.disk_pct,90), battPct=numCfg(th.battery_pct,20), balMin=numCfg(th.balance,1.0), loadFactor=numCfg(th.load_factor,1.0);
+  syncPoll(numCfg(cfg.phone_poll_interval,2)*1000);
   el('load').textContent=s.load[0].toFixed(2);
   el('mem').textContent=s.mem.pct+'%';
   el('disk').textContent=s.disk.pct+'%';
-  alertIf('load', s.load[0] > (s.cpu_count||4));
-  alertIf('mem', s.mem.pct >= 85);
-  alertIf('disk', s.disk.pct >= 90);
+  alertIf('load', s.load[0] > (s.cpu_count||4)*loadFactor);
+  alertIf('mem', s.mem.pct >= memPct);
+  alertIf('disk', s.disk.pct >= diskPct);
   var pk=s.deepseek_peak||{};
   var pke=el('dspeak');
   if(pk.label){pke.textContent=pk.label;pke.className='tag '+(pk.is_peak?'peak':'off');pke.style.display='inline-block';}
@@ -124,9 +181,9 @@ function render(s){
   }else{
     el('dsbal').textContent='--';
   }
-  alertIf('dsbal', bal.ok && Number(bal.total||0) < 1);
+  alertIf('dsbal', bal.ok && Number(bal.total||0) < balMin);
   el('batt').textContent=s.phone?s.phone.level+'%':'--';
-  alertIf('batt', !!(s.phone && s.phone.level <= 20));
+  alertIf('batt', !!(s.phone && s.phone.level <= battPct));
   var ps=s.pi_sessions||{};
   el('pisess').textContent=(ps.interactive!=null?ps.interactive:'--');
   var html='';
@@ -135,6 +192,8 @@ function render(s){
     html+='<span class="svc '+(sv.ok?'ok':'bad')+'"><i></i>'+esc(sv.name)+'</span>';
   }
   el('services').innerHTML=html;
+  currentScene = previewLevel ? demoScene(previewLevel) : (s.scene||{type:'dashboard'});
+  showScene(currentScene);
 }
 window.onDashStatus=function(s){ try{render(s);}catch(e){setLink(false,'Y93 · 状态渲染失败');} };
 function pollStatus(){
@@ -146,8 +205,14 @@ function pollStatus(){
   s.onerror=function(){setLink(false,'Y93 · 状态文件读取失败');};
   document.head.appendChild(s);
 }
+if(previewLevel){showScene(demoScene(previewLevel));}
+setInterval(function(){
+  if(!previewLevel && currentScene && currentScene.type==='notice' && currentScene.expires_at && currentScene.expires_at <= Date.now()/1000){
+    currentScene={type:'dashboard'}; showScene(currentScene);
+  }
+},250);
 pollStatus();
-setInterval(pollStatus,5000);
+schedulePoll();
 </script>
 </body>
 </html>

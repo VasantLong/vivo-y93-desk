@@ -1,0 +1,47 @@
+{
+  "services": [
+    {
+      "name": "Engram",
+      "host": "127.0.0.1",
+      "port": 7437
+    },
+    {
+      "name": "Immich",
+      "host": "127.0.0.1",
+      "port": 2283
+    },
+    {
+      "name": "Gitea",
+      "host": "127.0.0.1",
+      "port": 8080
+    },
+    {
+      "name": "AgentsView",
+      "host": "100.64.223.123",
+      "port": 8787
+    },
+    {
+      "name": "Syncthing",
+      "host": "127.0.0.1",
+      "port": 8384
+    },
+    {
+      "name": "Ninja 代理",
+      "check": "ninja"
+    }
+  ],
+  "thresholds": {
+    "mem_pct": 85,
+    "disk_pct": 90,
+    "battery_pct": 20,
+    "balance": 1,
+    "load_factor": 1
+  },
+  "event_ttl": {
+    "info": 10,
+    "warn": 20,
+    "critical": 60
+  },
+  "publish_interval": 5,
+  "phone_poll_interval": 2
+}

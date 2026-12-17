@@ -3,7 +3,8 @@
 set -u
 
 APP_DIR="$(cd "$(dirname "$0")" && pwd)"
-ADB="$HOME/.local/bin/adb"
+ADB="${Y93_ADB:-$(command -v adb 2>/dev/null || true)}"
+[ -n "$ADB" ] || ADB="$HOME/.local/bin/adb"
 PHONE_PORT="${PHONE_ADB_PORT:-5555}"
 DEFAULT_IP="${PHONE_IP:-192.168.3.8}"
 IP_FILE="$APP_DIR/phone.ip"
@@ -12,6 +13,10 @@ REMOTE_DIR="/sdcard/Android/data/mark.via/files/y93"
 URL="file://${REMOTE_DIR}/index.html"
 QUIET=0
 RELAUNCH=0
+WAKE=0
+SLEEP=0
+DASH_PORT="${DASH_PORT:-8090}"
+SCENE_URL="${Y93_SCENE_URL:-http://127.0.0.1:${DASH_PORT}/api/scene}"
 # 睡觉时段（默认 23:00–07:00，可由 sleep.conf 的 Y93_SLEEP_START / Y93_SLEEP_END 覆盖）
 SLEEP_CONF="$APP_DIR/sleep.conf"
 if [ -f "$SLEEP_CONF" ]; then . "$SLEEP_CONF"; fi
@@ -33,10 +38,29 @@ for arg in "$@"; do
   case "$arg" in
     --quiet) QUIET=1 ;;
     --relaunch) RELAUNCH=1 ;;
+    --wake) WAKE=1 ;;
+    --sleep) SLEEP=1 ;;
   esac
 done
 
 log() { [ "$QUIET" = "1" ] || echo "[y93] $*"; }
+
+has_active_critical_scene() {
+  local json
+  json="$(curl -s -m 2 "$SCENE_URL" 2>/dev/null)" || return 1
+  [ -n "$json" ] || return 1
+  printf '%s' "$json" | grep -q '"type"[[:space:]]*:[[:space:]]*"notice"' || return 1
+  printf '%s' "$json" | grep -q '"level"[[:space:]]*:[[:space:]]*"critical"'
+}
+
+sleep_screen() {
+  local dev="$1" power
+  "$ADB" -s "$dev" shell "settings put global stay_on_while_plugged_in 0; settings put system screen_off_timeout 30000" >/dev/null 2>&1 || true
+  power="$("$ADB" -s "$dev" shell 'dumpsys power | grep "Display Power: state=" | head -1' 2>/dev/null)"
+  if printf '%s' "$power" | grep -q 'state=ON'; then
+    "$ADB" -s "$dev" shell 'input keyevent 223' >/dev/null 2>&1 || true
+  fi
+}
 
 list_serials() {
   "$ADB" devices 2>/dev/null | awk 'NR>1 && $2=="device" {print $1}'
@@ -82,14 +106,17 @@ if [ -z "$DEV" ] || ! list_serials | grep -qx "$DEV"; then
 fi
 printf '%s\n' "$DEV" > "$DEV_FILE"
 
+# 单次熄屏动作（服务在睡觉时段 critical 场景结束/清除时调用）
+if [ "$SLEEP" = "1" ]; then
+  sleep_screen "$DEV"
+  log "熄屏：$DEV"
+  exit 0
+fi
+
 # 睡觉时段：熄屏并阻止 60s 轮询唤醒（stay_on/超时先关）
-if in_sleep_window; then
-  "$ADB" -s "$DEV" shell "settings put global stay_on_while_plugged_in 0; settings put system screen_off_timeout 30000" >/dev/null 2>&1 || true
-  POWER="$("$ADB" -s "$DEV" shell 'dumpsys power | grep "Display Power: state=" | head -1' 2>/dev/null)"
-  if printf '%s' "$POWER" | grep -q 'state=ON'; then
-    "$ADB" -s "$DEV" shell 'input keyevent 223' >/dev/null 2>&1 || true
-    log "睡觉时段：熄屏"
-  fi
+# 例外：有活动 critical 场景时不熄屏，按正常流程亮屏并保持 Via。
+if in_sleep_window && [ "$WAKE" != "1" ] && ! has_active_critical_scene; then
+  sleep_screen "$DEV"
   log "在线（睡觉时段，熄屏）：$DEV"
   exit 0
 fi
