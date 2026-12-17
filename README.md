@@ -2,7 +2,10 @@
 
 把旧 Android 手机（vivo Y93）当作常亮桌面副屏：主机采集状态生成 `status.js`，经 ADB 推送到手机本地目录，Via 浏览器打开页面轮询展示。
 
-<img src="preview.png" width="360" alt="副屏仪表盘预览">
+<p>
+  <img src="preview-portrait.png" width="270" alt="竖屏预览（720×1520）">
+  <img src="preview-landscape.png" width="540" alt="横屏预览（1520×720）">
+</p>
 
 ## 组件
 
