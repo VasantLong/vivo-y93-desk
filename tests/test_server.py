@@ -275,6 +275,16 @@ class ServerContract(unittest.TestCase):
         code, data = self.http_json("GET", "/api/status")
         self.assertEqual(data["services"][1], {"name": "Ninja 代理", "ok": False})
 
+    def test_config_event_ttl_is_clamped(self):
+        self.write_config({"event_ttl": {"critical": 999999, "info": 0}})
+        code, scene = self.http_json("POST", "/api/event", {"level": "critical", "title": "long"})
+        self.assertEqual(code, 200)
+        self.assertEqual(scene["expires_at"] - scene["ts"], 3600)
+        self.http_json("POST", "/api/clear", {})
+        code, scene = self.http_json("POST", "/api/event", {"level": "info", "title": "short"})
+        self.assertEqual(code, 200)
+        self.assertEqual(scene["expires_at"] - scene["ts"], 1)
+
     def test_published_config_reflects_hot_reloaded_thresholds(self):
         self.write_config({"thresholds": {"battery_pct": 33}, "phone_poll_interval": 4})
         self.http_json("POST", "/api/event", {"level": "info", "title": "cfg"})

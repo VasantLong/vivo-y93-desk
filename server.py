@@ -5,6 +5,7 @@ import datetime
 import json
 from zoneinfo import ZoneInfo
 import os
+import queue
 import re
 import socket
 import subprocess
@@ -62,6 +63,10 @@ TTL_MAX = 3600
 
 _config_lock = threading.Lock()
 _config_state = {"loaded": False, "mtime": None, "config": None}
+
+_connect_queue = queue.Queue()
+_connect_worker_lock = threading.Lock()
+_connect_worker_started = False
 
 _scene_lock = threading.Lock()
 _scene = {
@@ -164,8 +169,8 @@ def _normalize_config(raw):
     if isinstance(ttl, dict):
         for key in LEVELS:
             val = ttl.get(key)
-            if isinstance(val, (int, float)) and not isinstance(val, bool) and val > 0:
-                cfg["event_ttl"][key] = val
+            if isinstance(val, (int, float)) and not isinstance(val, bool) and val == val:
+                cfg["event_ttl"][key] = max(TTL_MIN, min(TTL_MAX, val))
     for key in ("publish_interval", "phone_poll_interval"):
         val = raw.get(key)
         if isinstance(val, (int, float)) and not isinstance(val, bool) and val > 0:
@@ -577,8 +582,23 @@ def call_connect(action):
         print(f"connect.sh {action} 调用失败：{e}", flush=True)
 
 
+def _connect_worker():
+    while True:
+        action = _connect_queue.get()
+        try:
+            call_connect(action)
+        finally:
+            _connect_queue.task_done()
+
+
 def _spawn_connect(action):
-    threading.Thread(target=call_connect, args=(action,), daemon=True).start()
+    """串行排队执行 connect.sh，保证 --sleep / --wake 按事件顺序生效。"""
+    global _connect_worker_started
+    _connect_queue.put(action)
+    with _connect_worker_lock:
+        if not _connect_worker_started:
+            _connect_worker_started = True
+            threading.Thread(target=_connect_worker, daemon=True).start()
 
 
 def _dashboard_scene():
@@ -596,6 +616,11 @@ def _scene_copy(scene):
     return {k: scene.get(k) for k in ("type", "level", "title", "body", "ts", "expires_at")}
 
 
+def _sleep_if_critical(scene, now=None):
+    if scene.get("type") == "notice" and scene.get("level") == "critical" and in_sleep_window(now):
+        _spawn_connect("--sleep")
+
+
 def reconcile_scene(now=None):
     """惰性判断过期。返回 (当前场景副本, 刚过期的旧场景或 None)。"""
     global _scene
@@ -606,8 +631,8 @@ def reconcile_scene(now=None):
             ended = _scene.copy()
             _scene = _dashboard_scene()
         scene = _scene.copy()
-    if ended is not None and ended.get("level") == "critical" and in_sleep_window(now):
-        _spawn_connect("--sleep")
+    if ended is not None:
+        _sleep_if_critical(ended, now)
     return scene, ended
 
 
@@ -628,8 +653,7 @@ def clear_scene():
         old = _scene.copy()
         _scene = _dashboard_scene()
         scene = _scene.copy()
-    if old.get("type") == "notice" and old.get("level") == "critical" and in_sleep_window():
-        _spawn_connect("--sleep")
+    _sleep_if_critical(old)
     publish_now(fresh=False, async_push=True)
     _wake_event.set()
     return _scene_copy(scene)
@@ -836,6 +860,12 @@ def _reset_for_tests(now=None):
         _cache["ts"] = 0.0
         _cache["data"] = None
     _wake_event.clear()
+    while True:
+        try:
+            _connect_queue.get_nowait()
+            _connect_queue.task_done()
+        except queue.Empty:
+            break
     if now is not None:
         globals()["_now"] = lambda: now
 
