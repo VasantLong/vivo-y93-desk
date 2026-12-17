@@ -20,5 +20,6 @@
 - 桌面预览：`http://127.0.0.1:8090/`，`http://127.0.0.1:8090/?scene=critical` 看告警场景
 - 手工通知：`y93-notify --level warn --ttl 15 "标题" "正文"`；`y93-notify --clear`
 - 测试：`python3 -m unittest`
+- CI：`.github/workflows/test.yml` 在 push/PR 跑 `python3 -m unittest -v` + `bash -n connect.sh y93-notify` + `python3 -m py_compile server.py`
 
 运行时文件 `phone.ip`、`phone.device`、`status.js` 不入库（见 `.gitignore`）。
